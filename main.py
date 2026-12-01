@@ -1,8 +1,9 @@
-"""Assignment 1: Make a Car Drive Itself - starter code.
+"""Assignment 1: Make a Car Drive Itself.
 Run it with:  python main.py
-Keys:  Left/Right arrows = steer
+Keys:  Left/Right arrows = steer (manual)
        Up/Down arrows = speed
        A = autopilot on/off
+       B = switch brain (bang-bang / proportional)
        R = reset
        Esc = quit
 """
@@ -18,8 +19,10 @@ SENSOR_COLOR = (0, 120, 255)
 FPS = 60                       # loop runs 60 times per second
 TURN_RATE = 4.0                # degrees the car turns per frame at full steer
 START = (450, 115, 0)          # x, y, heading (degrees, 0 = pointing right)
-SENSOR_ANGLES = [-30, 30]      # degrees from heading: negative = left, positive = right
+SENSOR_ANGLES = [-40, -20, 0, 20, 40]   # degrees from heading: negative = left
 SENSOR_DISTANCE = 25           # pixels ahead of the car's centre
+KP = 0.03                      # gain for proportional control
+LOST_LIMIT = 30                # frames without the line before stopping
 
 
 class Car:
@@ -31,11 +34,11 @@ class Car:
 
     def move(self, steer):
         """steer: -1.0 = full left, 0.0 = straight, +1.0 = full right."""
-        steer = max(-1.0, min(1.0, steer))      # keep steer between -1 and +1
-        self.heading += steer * TURN_RATE       # 1. turn
-        rad = math.radians(self.heading)        # 2. degrees to radians
-        self.x += math.cos(rad) * self.speed    # 3. move forward in x
-        self.y += math.sin(rad) * self.speed    #    and in y
+        steer = max(-1.0, min(1.0, steer))
+        self.heading += steer * TURN_RATE
+        rad = math.radians(self.heading)
+        self.x += math.cos(rad) * self.speed
+        self.y += math.sin(rad) * self.speed
 
     def draw(self, screen):
         rad = math.radians(self.heading)
@@ -74,8 +77,8 @@ def read_sensors(car, track):
 last_steer = 0.0   # remembers the last decision
 
 
-def brain(readings):
-    """Turn the sensor readings into a steering value from -1.0 to +1.0."""
+def brain_bang(readings):
+    """Bang-bang: only full left, full right or straight."""
     global last_steer
     left, right = readings[0], readings[-1]
     if left and right:
@@ -85,6 +88,18 @@ def brain(readings):
     elif right and not left:
         last_steer = 1.0       # line is to the right: steer right
     # both False: lost the line, keep doing what we did last
+    return last_steer
+
+
+def brain_p(readings):
+    """Proportional: steer in proportion to how far the line is from centre."""
+    global last_steer
+    # angles of the sensors that currently see the line
+    seen = [angle for angle, on in zip(SENSOR_ANGLES, readings) if on]
+    if not seen:
+        return last_steer                  # lost the line: keep the last decision
+    error = sum(seen) / len(seen)          # average angle: negative = line on the left
+    last_steer = KP * error                # bigger error -> stronger steering
     return last_steer
 
 
@@ -112,12 +127,18 @@ def main():
     pygame.display.set_caption("Self-driving 2D car")
     clock = pygame.time.Clock()
     font = pygame.font.SysFont(None, 26)
+    big_font = pygame.font.SysFont(None, 48)
 
     track = make_track()
     car = Car(*START)
     autopilot = False
+    use_p = False            # False = bang-bang, True = proportional
     frames_off_line = 0
     steer = 0.0
+    wobble = 0.0
+    prev_steer = 0.0
+    frames = 0
+    lost_frames = 0
 
     running = True
     while running:
@@ -129,6 +150,8 @@ def main():
                     running = False
                 elif event.key == pygame.K_a:
                     autopilot = not autopilot
+                elif event.key == pygame.K_b:
+                    use_p = not use_p
                 elif event.key == pygame.K_UP:
                     car.speed += 0.5
                 elif event.key == pygame.K_DOWN:
@@ -136,10 +159,33 @@ def main():
                 elif event.key == pygame.K_r:
                     car = Car(*START)
                     frames_off_line = 0
+                    wobble = 0.0
+                    prev_steer = 0.0
+                    frames = 0
+                    lost_frames = 0
 
         readings = read_sensors(car, track)                         # SENSE
-        steer = brain(readings) if autopilot else keyboard_steer()  # THINK
+        if autopilot:                                               # THINK
+            steer = brain_p(readings) if use_p else brain_bang(readings)
+        else:
+            steer = keyboard_steer()
+
+        # Challenge B: stop if no sensor sees the line for LOST_LIMIT frames
+        if autopilot:
+            if any(readings):
+                lost_frames = 0
+            else:
+                lost_frames += 1
+            if lost_frames >= LOST_LIMIT:
+                car.speed = 0
+        else:
+            lost_frames = 0
+
         car.move(steer)                                             # ACT
+
+        wobble += abs(steer - prev_steer)   # how much the steering jumped this frame
+        prev_steer = steer
+        frames += 1
 
         if not on_line(track, car.x, car.y):
             frames_off_line += 1
@@ -150,10 +196,17 @@ def main():
             pygame.draw.circle(screen, SENSOR_COLOR, (int(sx), int(sy)), 4)
 
         mode = "AUTOPILOT" if autopilot else "MANUAL"
-        text = f"{mode}   steer {steer:+.2f}   frames off line: {frames_off_line}"
+        brain_name = "proportional" if use_p else "bang-bang"
+        text = (f"{mode} ({brain_name})   steer {steer:+.2f}   "
+                f"frames off line: {frames_off_line}")
         screen.blit(font.render(text, True, (20, 20, 20)), (12, 12))
-        screen.blit(font.render("[A] autopilot   [R] reset   [Esc] quit",
-                                True, (90, 90, 90)), (12, 36))
+        text2 = f"wobble: {wobble / frames:.3f}   speed: {car.speed:.1f}"
+        screen.blit(font.render(text2, True, (20, 20, 20)), (12, 36))
+        screen.blit(font.render(
+            "[A] autopilot  [B] brain  [R] reset  [Up/Down] speed  [Esc] quit",
+            True, (90, 90, 90)), (12, 60))
+        if lost_frames >= LOST_LIMIT:
+            screen.blit(big_font.render("LINE LOST: STOPPED", True, (200, 0, 0)), (300, 280))
 
         pygame.display.flip()
         clock.tick(FPS)
