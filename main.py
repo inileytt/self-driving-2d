@@ -1,6 +1,7 @@
 """Assignment 1: Make a Car Drive Itself - starter code.
 Run it with:  python main.py
 Keys:  Left/Right arrows = steer
+       Up/Down arrows = speed
        A = autopilot on/off
        R = reset
        Esc = quit
@@ -17,6 +18,8 @@ SENSOR_COLOR = (0, 120, 255)
 FPS = 60                       # loop runs 60 times per second
 TURN_RATE = 4.0                # degrees the car turns per frame at full steer
 START = (450, 115, 0)          # x, y, heading (degrees, 0 = pointing right)
+SENSOR_ANGLES = [-30, 30]      # degrees from heading: negative = left, positive = right
+SENSOR_DISTANCE = 25           # pixels ahead of the car's centre
 
 
 class Car:
@@ -28,8 +31,11 @@ class Car:
 
     def move(self, steer):
         """steer: -1.0 = full left, 0.0 = straight, +1.0 = full right."""
-        # TODO Step 7: turn the car, then move it forward along its heading.
-        pass
+        steer = max(-1.0, min(1.0, steer))      # keep steer between -1 and +1
+        self.heading += steer * TURN_RATE       # 1. turn
+        rad = math.radians(self.heading)        # 2. degrees to radians
+        self.x += math.cos(rad) * self.speed    # 3. move forward in x
+        self.y += math.sin(rad) * self.speed    #    and in y
 
     def draw(self, screen):
         rad = math.radians(self.heading)
@@ -50,21 +56,36 @@ def make_track():
 # ---------------- SENSE ----------------
 def sensor_points(car):
     """Return a list of (x, y) points just ahead of the car."""
-    # TODO Step 8
-    return []
+    points = []
+    for angle in SENSOR_ANGLES:
+        rad = math.radians(car.heading + angle)
+        sx = car.x + math.cos(rad) * SENSOR_DISTANCE
+        sy = car.y + math.sin(rad) * SENSOR_DISTANCE
+        points.append((sx, sy))
+    return points
 
 
 def read_sensors(car, track):
     """Return one True/False per sensor point: is it on the dark line?"""
-    # TODO Step 8
-    return []
+    return [on_line(track, x, y) for (x, y) in sensor_points(car)]
 
 
 # ---------------- THINK ----------------
+last_steer = 0.0   # remembers the last decision
+
+
 def brain(readings):
     """Turn the sensor readings into a steering value from -1.0 to +1.0."""
-    # TODO Step 9
-    return 0.0
+    global last_steer
+    left, right = readings[0], readings[-1]
+    if left and right:
+        last_steer = 0.0       # centred on the line: go straight
+    elif left and not right:
+        last_steer = -1.0      # line is to the left: steer left
+    elif right and not left:
+        last_steer = 1.0       # line is to the right: steer right
+    # both False: lost the line, keep doing what we did last
+    return last_steer
 
 
 # ---------------- Manual driving ----------------
@@ -108,13 +129,17 @@ def main():
                     running = False
                 elif event.key == pygame.K_a:
                     autopilot = not autopilot
+                elif event.key == pygame.K_UP:
+                    car.speed += 0.5
+                elif event.key == pygame.K_DOWN:
+                    car.speed = max(0, car.speed - 0.5)
                 elif event.key == pygame.K_r:
                     car = Car(*START)
                     frames_off_line = 0
 
-        readings = read_sensors(car, track)                      # SENSE
+        readings = read_sensors(car, track)                         # SENSE
         steer = brain(readings) if autopilot else keyboard_steer()  # THINK
-        car.move(steer)                                          # ACT
+        car.move(steer)                                             # ACT
 
         if not on_line(track, car.x, car.y):
             frames_off_line += 1
