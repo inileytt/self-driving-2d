@@ -21,7 +21,7 @@ TURN_RATE = 4.0                # degrees the car turns per frame at full steer
 START = (450, 115, 0)          # x, y, heading (degrees, 0 = pointing right)
 SENSOR_ANGLES = [-40, -20, 0, 20, 40]   # degrees from heading: negative = left
 SENSOR_DISTANCE = 25           # pixels ahead of the car's centre
-KP = 0.03                      # gain for proportional control
+KP = 0.05                      # gain for proportional control
 LOST_LIMIT = 30                # frames without the line before stopping
 
 
@@ -49,7 +49,6 @@ class Car:
 
 
 def make_track():
-    """Draw the track once on its own surface, so sensors can read it."""
     track = pygame.Surface((WIDTH, HEIGHT))
     track.fill(BG_COLOR)
     pygame.draw.ellipse(track, LINE_COLOR, (100, 100, 700, 400), 30)
@@ -58,7 +57,6 @@ def make_track():
 
 # ---------------- SENSE ----------------
 def sensor_points(car):
-    """Return a list of (x, y) points just ahead of the car."""
     points = []
     for angle in SENSOR_ANGLES:
         rad = math.radians(car.heading + angle)
@@ -69,7 +67,6 @@ def sensor_points(car):
 
 
 def read_sensors(car, track):
-    """Return one True/False per sensor point: is it on the dark line?"""
     return [on_line(track, x, y) for (x, y) in sensor_points(car)]
 
 
@@ -78,23 +75,19 @@ last_steer = 0.0   # remembers the last decision
 
 
 def brain_bang(readings):
-    """Bang-bang: only full left, full right or straight."""
     global last_steer
     left, right = readings[0], readings[-1]
     if left and right:
-        last_steer = 0.0       # centred on the line: go straight
+        last_steer = 0.0       
     elif left and not right:
-        last_steer = -1.0      # line is to the left: steer left
+        last_steer = -1.0      
     elif right and not left:
-        last_steer = 1.0       # line is to the right: steer right
-    # both False: lost the line, keep doing what we did last
+        last_steer = 1.0       
     return last_steer
 
 
 def brain_p(readings):
-    """Proportional: steer in proportion to how far the line is from centre."""
     global last_steer
-    # angles of the sensors that currently see the line
     seen = [angle for angle, on in zip(SENSOR_ANGLES, readings) if on]
     if not seen:
         return last_steer                  # lost the line: keep the last decision
@@ -114,7 +107,6 @@ def keyboard_steer():
 
 
 def on_line(track, x, y):
-    """True if the point (x, y) is inside the window and on the dark line."""
     if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
         return False
     r, g, b, _ = track.get_at((int(x), int(y)))
@@ -132,13 +124,17 @@ def main():
     track = make_track()
     car = Car(*START)
     autopilot = False
-    use_p = False            # False = bang-bang, True = proportional
+    use_p = False            
     frames_off_line = 0
     steer = 0.0
     wobble = 0.0
     prev_steer = 0.0
     frames = 0
     lost_frames = 0
+    laps = 0                                  # Challenge D: lap timer
+    lap_start = pygame.time.get_ticks()
+    last_lap = None
+    prev_x = car.x
 
     running = True
     while running:
@@ -163,6 +159,10 @@ def main():
                     prev_steer = 0.0
                     frames = 0
                     lost_frames = 0
+                    laps = 0
+                    lap_start = pygame.time.get_ticks()
+                    last_lap = None
+                    prev_x = car.x
 
         readings = read_sensors(car, track)                         # SENSE
         if autopilot:                                               # THINK
@@ -182,6 +182,14 @@ def main():
             lost_frames = 0
 
         car.move(steer)                                             # ACT
+
+        # Challenge D: a lap = crossing the start line (x = 450) going right, at the top
+        if prev_x < START[0] <= car.x and car.y < 300:
+            now = pygame.time.get_ticks()
+            laps += 1
+            last_lap = (now - lap_start) / 1000
+            lap_start = now
+        prev_x = car.x
 
         wobble += abs(steer - prev_steer)   # how much the steering jumped this frame
         prev_steer = steer
@@ -205,6 +213,8 @@ def main():
         screen.blit(font.render(
             "[A] autopilot  [B] brain  [R] reset  [Up/Down] speed  [Esc] quit",
             True, (90, 90, 90)), (12, 60))
+        lap_text = f"laps: {laps}   last lap: " + (f"{last_lap:.1f} s" if last_lap else "-")
+        screen.blit(font.render(lap_text, True, (20, 20, 20)), (12, 84))
         if lost_frames >= LOST_LIMIT:
             screen.blit(big_font.render("LINE LOST: STOPPED", True, (200, 0, 0)), (300, 280))
 
