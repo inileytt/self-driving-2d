@@ -32,12 +32,12 @@ python main.py
 
 ## KP tuning (proportional brain, 3 laps each)
 | KP | Speed 5: frames off line | Speed 5: wobble | Speed 8: frames off line | Speed 8: wobble |
-|---|---|---|---|---|
-| 0.01 | ... | ... | ... | ... |
-| 0.03 | ... | ... | ... | ... |
-| 0.05 | ... | ... | ... | ... |
-| 0.08 | ... | ... | ... | ... |
-| 0.15 | ... | ... | ... | ... |
+KP	Speed 5: frames off line	Speed 5: wobble	Speed 8: frames off line	Speed 8: wobble
+0.01	37 (lost line)	0.004	47 (lost line)	0.006
+0.03	0	0.105 	121	0.049
+0.05	0	0.214	0	0.195
+0.08	0	0.358	0	0.311
+0.15	0	0.666	0	0.627
 
 Chosen value: **KP = 0.05**. Too small and the car reacts too late and leaves the line;
 too big and it overcorrects and wobbles. 0.05 stays on the line at both speeds with moderate wobble.
