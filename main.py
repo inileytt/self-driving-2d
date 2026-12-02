@@ -1,39 +1,28 @@
-"""Assignment 1: Make a Car Drive Itself.
-Run it with:  python main.py
-Keys:  Left/Right arrows = steer (manual)
-       Up/Down arrows = speed
-       A = autopilot on/off
-       B = switch brain (bang-bang / proportional)
-       R = reset
-       Esc = quit
-"""
 import math
 import pygame
 
-# ---------------- Settings ----------------
 WIDTH, HEIGHT = 900, 600
-BG_COLOR = (235, 235, 225)     # light floor
-LINE_COLOR = (40, 40, 40)      # dark line the car must follow
+BG_COLOR = (235, 235, 225)
+LINE_COLOR = (40, 40, 40)
 CAR_COLOR = (220, 60, 50)
 SENSOR_COLOR = (0, 120, 255)
-FPS = 60                       # loop runs 60 times per second
-TURN_RATE = 4.0                # degrees the car turns per frame at full steer
-START = (450, 115, 0)          # x, y, heading (degrees, 0 = pointing right)
-SENSOR_ANGLES = [-40, -20, 0, 20, 40]   # degrees from heading: negative = left
-SENSOR_DISTANCE = 25           # pixels ahead of the car's centre
-KP = 0.05                      # gain for proportional control
-LOST_LIMIT = 30                # frames without the line before stopping
+FPS = 60
+TURN_RATE = 4.0
+START = (450, 115, 0)
+SENSOR_ANGLES = [-40, -20, 0, 20, 40]
+SENSOR_DISTANCE = 25
+KP = 0.05
+LOST_LIMIT = 30
 
 
 class Car:
     def __init__(self, x, y, heading):
         self.x = x
         self.y = y
-        self.heading = heading  # degrees: 0 = right, 90 = down (screen y grows downward)
-        self.speed = 2.0        # pixels per frame
+        self.heading = heading
+        self.speed = 2.0
 
     def move(self, steer):
-        """steer: -1.0 = full left, 0.0 = straight, +1.0 = full right."""
         steer = max(-1.0, min(1.0, steer))
         self.heading += steer * TURN_RATE
         rad = math.radians(self.heading)
@@ -55,7 +44,6 @@ def make_track():
     return track
 
 
-# ---------------- SENSE ----------------
 def sensor_points(car):
     points = []
     for angle in SENSOR_ANGLES:
@@ -70,19 +58,18 @@ def read_sensors(car, track):
     return [on_line(track, x, y) for (x, y) in sensor_points(car)]
 
 
-# ---------------- THINK ----------------
-last_steer = 0.0   # remembers the last decision
+last_steer = 0.0
 
 
 def brain_bang(readings):
     global last_steer
     left, right = readings[0], readings[-1]
     if left and right:
-        last_steer = 0.0       
+        last_steer = 0.0
     elif left and not right:
-        last_steer = -1.0      
+        last_steer = -1.0
     elif right and not left:
-        last_steer = 1.0       
+        last_steer = 1.0
     return last_steer
 
 
@@ -90,13 +77,12 @@ def brain_p(readings):
     global last_steer
     seen = [angle for angle, on in zip(SENSOR_ANGLES, readings) if on]
     if not seen:
-        return last_steer                  # lost the line: keep the last decision
-    error = sum(seen) / len(seen)          # average angle: negative = line on the left
-    last_steer = KP * error                # bigger error -> stronger steering
+        return last_steer
+    error = sum(seen) / len(seen)
+    last_steer = KP * error
     return last_steer
 
 
-# ---------------- Manual driving ----------------
 def keyboard_steer():
     keys = pygame.key.get_pressed()
     if keys[pygame.K_LEFT]:
@@ -124,14 +110,14 @@ def main():
     track = make_track()
     car = Car(*START)
     autopilot = False
-    use_p = False            
+    use_p = False
     frames_off_line = 0
     steer = 0.0
     wobble = 0.0
     prev_steer = 0.0
     frames = 0
     lost_frames = 0
-    laps = 0                                  # Challenge D: lap timer
+    laps = 0
     lap_start = pygame.time.get_ticks()
     last_lap = None
     prev_x = car.x
@@ -164,13 +150,12 @@ def main():
                     last_lap = None
                     prev_x = car.x
 
-        readings = read_sensors(car, track)                         # SENSE
-        if autopilot:                                               # THINK
+        readings = read_sensors(car, track)
+        if autopilot:
             steer = brain_p(readings) if use_p else brain_bang(readings)
         else:
             steer = keyboard_steer()
 
-        # Challenge B: stop if no sensor sees the line for LOST_LIMIT frames
         if autopilot:
             if any(readings):
                 lost_frames = 0
@@ -181,9 +166,8 @@ def main():
         else:
             lost_frames = 0
 
-        car.move(steer)                                             # ACT
+        car.move(steer)
 
-        # Challenge D: a lap = crossing the start line (x = 450) going right, at the top
         if prev_x < START[0] <= car.x and car.y < 300:
             now = pygame.time.get_ticks()
             laps += 1
@@ -191,7 +175,7 @@ def main():
             lap_start = now
         prev_x = car.x
 
-        wobble += abs(steer - prev_steer)   # how much the steering jumped this frame
+        wobble += abs(steer - prev_steer)
         prev_steer = steer
         frames += 1
 
